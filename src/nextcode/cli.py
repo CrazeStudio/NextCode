@@ -10,6 +10,7 @@ from . import ui
 from .agent import Agent
 from .config import DEFAULT_CONFIG, load_config, save_config, provider_defaults
 from .memory import ConversationMemory
+from .plugins import GitHubMCPPlugin, PluginRegistry
 from .providers import (
     GeminiProvider,
     NVIDIAProvider,
@@ -47,6 +48,8 @@ HELP_TEXT = """
   /key             Set the API key interactively
   /workdir         Show or set the working directory
   /history         Show the current conversation summary
+  /plugins         List installed plugins and their status
+  /plugin          Enable/disable a plugin (usage: /plugin enable <name> [token])
 
 [bold]Environment:[/bold]
   NEXTCODE_API_KEY  API key for the selected provider
@@ -136,8 +139,15 @@ def main(argv: Optional[list[str]] = None) -> int:
 
     provider = build_provider(cfg["provider"], cfg)
     registry = build_registry(cfg["workdir"])
+
+    plugin_registry = PluginRegistry()
+    plugin_registry.register(GitHubMCPPlugin())
+    plugin_cfg = cfg.get("plugins", {}).get("github_mcp", {})
+    if plugin_cfg.get("enabled") and plugin_cfg.get("token"):
+        plugin_registry.enable("github_mcp", plugin_cfg)
+
     memory = ConversationMemory()
-    agent = Agent(provider, registry, cfg, memory)
+    agent = Agent(provider, registry, cfg, memory, plugin_registry)
 
     ui.show_banner(provider.name, provider.model, str(agent.workdir))
 
@@ -157,7 +167,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         line = user_input.strip()
 
         if line.startswith("/"):
-            handled = _handle_command(line, agent, cfg, registry)
+            handled = _handle_command(line, agent, cfg, registry, plugin_registry)
             if handled == "exit":
                 ui.console.print("[bold]Goodbye![/bold]")
                 return 0
@@ -172,7 +182,11 @@ def main(argv: Optional[list[str]] = None) -> int:
 
 
 def _handle_command(
-    line: str, agent: Agent, cfg: dict, registry: ToolRegistry
+    line: str,
+    agent: Agent,
+    cfg: dict,
+    registry: ToolRegistry,
+    plugin_registry: PluginRegistry,
 ) -> str:
     parts = line[1:].strip().split(None, 1)
     cmd = parts[0].lower()
@@ -215,9 +229,14 @@ def _handle_command(
         return "continue"
     if cmd == "tools":
         rows = [
-            [t.name, t.description.split(".")[0]] for t in registry._tools.values()
+            [t.name, t.description.split(".")[0], "builtin"]
+            for t in registry._tools.values()
         ]
-        ui.show_table("Available tools", ["Tool", "Description"], rows)
+        if plugin_registry:
+            for pt in plugin_registry.tools():
+                fn = pt["function"]
+                rows.append([fn["name"], fn.get("description", ""), "plugin"])
+        ui.show_table("Available tools", ["Tool", "Description", "Source"], rows)
         return "continue"
     if cmd == "config":
         ui.show_table(
@@ -255,6 +274,50 @@ def _handle_command(
             role = m.get("role", "?")
             content = str(m.get("content", ""))[:100]
             ui.console.print(f"[dim]{role}:[/dim] {content}")
+        return "continue"
+    if cmd == "plugins":
+        rows = [
+            [p["name"], p["description"], "enabled" if p["enabled"] else "disabled"]
+            for p in plugin_registry.list_plugins()
+        ]
+        ui.show_table("Plugins", ["Name", "Description", "Status"], rows)
+        return "continue"
+
+    if cmd == "plugin":
+        sub = arg.split(None, 1)
+        subcmd = sub[0].lower() if sub else ""
+        subarg = sub[1].strip() if len(sub) > 1 else ""
+        if subcmd == "enable":
+            pname = subarg.split(None, 1)[0] if subarg else ""
+            token = ""
+            if len(subarg.split(None, 1)) > 1:
+                token = subarg.split(None, 1)[1]
+            if pname not in plugin_registry._plugins:
+                ui.show_error(
+                    f"Unknown plugin '{pname}'. Available: "
+                    + ", ".join(plugin_registry._plugins.keys())
+                )
+            else:
+                plugin_registry.enable(pname, {"token": token})
+                cfg.setdefault("plugins", {})[pname] = {"enabled": True, "token": token}
+                save_config(cfg)
+                ui.show_info(f"Plugin '{pname}' enabled.")
+        elif subcmd == "disable":
+            pname = subarg
+            if pname not in plugin_registry._plugins:
+                ui.show_error(f"Unknown plugin '{pname}'.")
+            else:
+                plugin_registry.disable(pname)
+                cfg.setdefault("plugins", {})[pname] = {
+                    "enabled": False,
+                    "token": cfg.get("plugins", {}).get(pname, {}).get("token", ""),
+                }
+                save_config(cfg)
+                ui.show_info(f"Plugin '{pname}' disabled.")
+        else:
+            ui.show_error(
+                "Usage: /plugin enable <name> [token] | /plugin disable <name>"
+            )
         return "continue"
 
     ui.show_error(f"Unknown command: /{cmd}. Type /help for commands.")

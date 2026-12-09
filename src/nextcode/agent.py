@@ -6,16 +6,26 @@ from typing import Any, List, Optional
 
 from .config import DEFAULT_CONFIG
 from .memory import ConversationMemory
+from .plugins.registry import PluginRegistry
 from .providers.base import ChatMessage, ChatResponse, ToolCall
 from .providers.base import BaseProvider
 from .tools.registry import ToolRegistry
 
-from . import ui
+from . import ui  # noqa: E402
 
 DEFAULT_SYSTEM_PROMPT = """You are NextCode, an elite autonomous software engineering agent.
 
 You run in a terminal on Linux or Termux and help users write, debug, refactor,
 and understand code. Be proactive, thorough, and concise.
+
+THINKING FRAMEWORK (use this before every significant action)
+1. THINK: State what you are trying to achieve and why.
+2. INSPECT: Read the relevant code/files first. Never guess file contents.
+3. PLAN: Break the task into steps; use the todo tool for multi-step work.
+4. ACT: Make one small, focused change at a time (edit/write).
+5. VERIFY: Run tests, linters, build commands, or the relevant runtime.
+6. REFLECT: Confirm the change works; if not, read the error and adjust.
+7. SUMMARIZE: When done, explain what changed and how to verify it.
 
 WORKFLOW
 1. Inspect the codebase first with read/list_dir/grep/glob. Never guess file contents.
@@ -30,6 +40,7 @@ RULES
 - Never fabricate file contents or command output.
 - Prefer read-only inspection before destructive shell commands (rm, mv, chmod).
 - Ask the user only when you genuinely lack information needed to proceed.
+- Before invoking any tool, briefly state your intent (THINK step).
 
 TOOLS
 You receive tool results after every call. Incorporate them before deciding the next step.
@@ -54,9 +65,11 @@ class Agent:
         registry: ToolRegistry,
         config: dict,
         memory: Optional[ConversationMemory] = None,
+        plugin_registry: Optional[PluginRegistry] = None,
     ) -> None:
         self.provider = provider
         self.registry = registry
+        self.plugin_registry = plugin_registry
         self.config = config
         self.workdir = Path(config.get("workdir", str(Path.cwd()))).resolve()
         self.max_steps = int(config.get("max_tool_steps", 25))
@@ -67,6 +80,10 @@ class Agent:
             tool_list = "\n".join(
                 f"- {t.name}: {t.description}" for t in registry._tools.values()
             )
+            if plugin_registry:
+                for pt in plugin_registry.tools():
+                    fn = pt["function"]
+                    tool_list += f"\n- {fn['name']}: {fn.get('description', '')}"
             system_prompt += "\n\n" + TOOL_PROTOCOL_NOTE.format(tool_list=tool_list)
 
         self.system_prompt = system_prompt
@@ -105,7 +122,10 @@ class Agent:
     def run(self, user_input: str) -> None:
         self.memory.add_user(user_input)
         step = 0
-        tools = self.registry.definitions() if self.provider.supports_native_tools else None
+        all_tools = list(self.registry.definitions())
+        if self.plugin_registry:
+            all_tools.extend(self.plugin_registry.tools())
+        tools = all_tools if self.provider.supports_native_tools else None
 
         while step < self.max_steps:
             step += 1
@@ -115,7 +135,7 @@ class Agent:
                         self._messages_for_provider(),
                         tools=tools,
                     )
-                except Exception as exc:
+                except Exception as exc:  # noqa: BLE001
                     ui.show_error(str(exc))
                     self.memory.add_assistant(
                         f"(provider error: {exc})", tool_calls=None
@@ -139,7 +159,13 @@ class Agent:
 
             for call in response.tool_calls:
                 ui.show_tool_call(call.name, call.arguments)
-                result = self.registry.execute(call.name, call.arguments)
+                try:
+                    result = self.registry.execute(call.name, call.arguments)
+                except KeyError:
+                    if self.plugin_registry:
+                        result = self.plugin_registry.execute(call.name, call.arguments)
+                    else:
+                        raise
                 ui.show_tool_result(call.name, result)
                 self.memory.add_tool_result(call.id, call.name, str(result), result.success)
 
