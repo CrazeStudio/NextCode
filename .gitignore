@@ -1,0 +1,24 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+env/
+venv/
+.venv/
+*.egg-info/
+dist/
+build/
+.eggs/
+
+# NextCode
+.nextcode/config.json
+.nextcode/history.json
+.nextcode/sessions/
+.env
+*.log
+
+# OS
+.DS_Store
+Thumbs.db
