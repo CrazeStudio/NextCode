@@ -26,6 +26,12 @@ DEFAULT_CONFIG: Dict[str, Any] = {
     "max_tool_steps": 25,
     "max_file_read_bytes": 200_000,
     "stream": False,
+    "plugins": {
+        "github_mcp": {
+            "enabled": False,
+            "token": "",
+        },
+    },
 }
 
 PROVIDER_DEFAULTS: Dict[str, Dict[str, str]] = {
@@ -74,3 +80,16 @@ def get_api_key(cfg: Dict[str, Any]) -> str:
 
 def provider_defaults(provider: str) -> Dict[str, str]:
     return PROVIDER_DEFAULTS.get(provider, {})
+
+
+def get_plugin_config(cfg: Dict[str, Any], name: str) -> Dict[str, Any]:
+    return cfg.get("plugins", {}).get(name, {})
+
+
+def set_plugin_config(
+    cfg: Dict[str, Any], name: str, key: str, value: Any
+) -> Dict[str, Any]:
+    cfg.setdefault("plugins", {})
+    cfg["plugins"].setdefault(name, {})
+    cfg["plugins"][name][key] = value
+    return cfg
