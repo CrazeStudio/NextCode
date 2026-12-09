@@ -58,32 +58,60 @@ nextcode --workdir ~/my-project
 | `/workdir` | Show/set working directory |
 | `/clear` | Clear conversation |
 | `/history` | Show recent messages |
+| `/plugins` | List plugins and status |
+| `/plugin enable <name> [token]` | Enable a plugin |
+| `/plugin disable <name>` | Disable a plugin |
 | `/exit` or `/quit` | Exit |
 | `Ctrl-D` | Exit |
 
 ## Built-in tools
 
-* **read** — read a file with line numbers
+* **read** — read a file with line numbers (supports offset/limit chunks)
 * **write** — create or overwrite a file
-* **edit** — replace a string in a file
+* **edit** — replace a unique string in a file
 * **shell** — run shell commands (with timeout)
 * **grep** — regex search across files
 * **glob** — find files matching a pattern
 * **list_dir** — list directory contents
 * **todo** — add/list/complete/clear todo items
 
+## Plugin system
+
+NextCode supports plugins that expose additional tools to the agent. Plugins can be
+enabled/disabled at runtime and their state is saved to `~/.nextcode/config.json`.
+
+### GitHub MCP plugin (built-in)
+
+The `github_mcp` plugin connects to GitHub via a personal access token and exposes:
+
+| Tool | What it does |
+|---|---|
+| `github_list_repos` | List your GitHub repositories |
+| `github_get_file` | Get a file's contents from a repo |
+| `github_create_issue` | Create a GitHub issue |
+| `github_search_code` | Search code across GitHub |
+| `github_list_repo_files` | List files in a repo |
+
+**Usage:**
+```bash
+nextcode
+/plugin enable github_mcp ghp_your_token_here
+/tools        # shows github_* tools as "plugin" source
+```
+
+Then ask the agent to use them, e.g. "list my GitHub repos" or "search GitHub code for
+`nextcode`".
+
+## Thinking framework
+
+Before every significant action, NextCode uses a THINK → INSPECT → PLAN → ACT →
+VERIFY → REFLECT → SUMMARIZE framework so the agent reasons clearly before acting.
+
 ## Configuration
 
 Config lives in `~/.nextcode/config.json`.
 
 Environment variable: `NEXTCODE_API_KEY`.
-
-## Architecture
-
-`nextcode` — CLI entry point
-`src/nextcode/` — cli, agent, config, memory, ui, providers/, tools/
-
-File operations are confined to the working directory.
 
 ## License
 
