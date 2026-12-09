@@ -59,6 +59,7 @@ HELP_TEXT = """
   nextcode                              # interactive mode
   nextcode --prompt "explain this repo" # single-shot mode
   nextcode --provider openai --model gpt-4o
+  nextcode --gui                        # launch web chat UI
 """
 
 
@@ -116,6 +117,17 @@ def parse_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
     parser.add_argument(
         "--version", action="version", version="nextcode 0.1.0"
     )
+    parser.add_argument(
+        "--gui",
+        action="store_true",
+        help="Launch the graphical web chat UI (FastAPI + uvicorn)",
+    )
+    parser.add_argument(
+        "--host", default="127.0.0.1", help="GUI server host (default: 127.0.0.1)"
+    )
+    parser.add_argument(
+        "--port", type=int, default=8000, help="GUI server port (default: 8000)"
+    )
     return parser.parse_args(argv)
 
 
@@ -136,6 +148,15 @@ def main(argv: Optional[list[str]] = None) -> int:
         cfg["api_key"] = args.api_key
     cfg["workdir"] = str(Path(args.workdir).resolve())
     save_config(cfg)
+
+    if args.gui:
+        import uvicorn
+
+        from .server import app
+
+        ui.show_info(f"Launching NextCode GUI at http://{args.host}:{args.port}")
+        uvicorn.run(app, host=args.host, port=args.port, log_level="info")
+        return 0
 
     provider = build_provider(cfg["provider"], cfg)
     registry = build_registry(cfg["workdir"])
