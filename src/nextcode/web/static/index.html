@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NextCode — AI Coding Agent</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-icon">⚡</div>
+        <div class="brand-name">NextCode</div>
+        <div class="brand-sub">AI Coding Agent</div>
+      </div>
+
+      <div class="sidebar-section">
+        <button class="btn btn-primary btn-new-chat" id="btnNewChat">
+          <span>+</span> New Conversation
+        </button>
+        <div class="sidebar-section-title">Conversations</div>
+        <div class="conversation-list" id="conversationList">
+          <!-- injected by JS -->
+        </div>
+      </div>
+
+      <div class="sidebar-footer">
+        <button class="btn btn-cleanup" id="btnCleanup">
+          🧹 Cleanup Old (&gt;3 months)
+        </button>
+        <div class="hint">Conversations older than 3 months are auto-deleted.</div>
+      </div>
+    </aside>
+
+    <main class="chat-main">
+      <header class="chat-header">
+        <div class="chat-title" id="chatTitle">New Conversation</div>
+        <div class="chat-status" id="chatStatus">Idle</div>
+      </header>
+
+      <div class="messages" id="messages">
+        <!-- chat bubbles injected here -->
+      </div>
+
+      <form class="composer" id="composer">
+        <div class="composer-inner">
+          <select id="providerSelect" class="provider-select">
+            <option value="nvidia">NVIDIA (default)</option>
+            <option value="openrouter">OpenRouter</option>
+            <option value="openai">OpenAI</option>
+            <option value="gemini">Gemini</option>
+          </select>
+          <input
+            id="messageInput"
+            type="text"
+            placeholder="Ask NextCode to write, debug, or refactor code…"
+            autocomplete="off"
+          />
+          <button type="submit" id="sendBtn" class="btn send-btn">
+            <span>→</span>
+          </button>
+        </div>
+      </form>
+    </main>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
